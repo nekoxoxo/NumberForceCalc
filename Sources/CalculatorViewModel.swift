@@ -7,9 +7,17 @@ enum ForceMode: String {
     case armedNextEquals
 }
 
+struct HistoryEntry: Identifiable {
+    let id = UUID()
+    let expression: String
+    let result: String
+    let timestamp: Date = Date()
+}
+
 final class CalculatorViewModel: ObservableObject {
     @Published var displayText: String = "0"
     @Published var historyText: String = ""
+    @Published var historyEntries: [HistoryEntry] = []
     @Published var activeOperator: String? = nil
     @Published var forceMode: ForceMode = .off
     @Published var customTarget: String = "27120232"
@@ -111,18 +119,26 @@ final class CalculatorViewModel: ObservableObject {
         historyText = evalExpr
         opsCompleted += 1
 
+        let finalResult: String
         if shouldForceNow() {
-            displayText = resolveTargetNumber()
+            finalResult = resolveTargetNumber()
             isForcedResultActive = true
             forceMode = .off
         } else {
             let result = evaluate(evalExpr)
-            displayText = formatNumber(result)
+            finalResult = formatNumber(result)
             isForcedResultActive = false
         }
 
+        displayText = finalResult
+        historyEntries.insert(HistoryEntry(expression: evalExpr, result: finalResult), at: 0)
         activeOperator = nil
         showingResult = true
+    }
+
+    func clearHistory() {
+        historyEntries.removeAll()
+        historyText = ""
     }
 
     func reset() {
