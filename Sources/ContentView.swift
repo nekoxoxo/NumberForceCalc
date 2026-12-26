@@ -4,6 +4,7 @@ struct ContentView: View {
     @StateObject private var vm = CalculatorViewModel()
     @State private var showSecretSettings = false
     @State private var showHistory = false
+    @State private var showModeMenu = false
 
     private let rows: [[CalcButton]] = [
         [.backspace, .clear, .percent, .op("÷")],
@@ -19,7 +20,7 @@ struct ContentView: View {
             let horizontalPadding: CGFloat = 12
             let buttonSize = (geo.size.width - (horizontalPadding * 2) - (spacing * 3)) / 4
 
-            ZStack {
+            ZStack(alignment: .topTrailing) {
                 Color.black.ignoresSafeArea()
 
                 VStack(spacing: spacing) {
@@ -33,8 +34,14 @@ struct ContentView: View {
                         TopCircleIcon(
                             systemName: "rectangle.grid.2x2",
                             size: 40,
-                            onTap: {},
+                            holdDuration: 2.0,
+                            onTap: {
+                                withAnimation(.easeOut(duration: 0.15)) {
+                                    showModeMenu.toggle()
+                                }
+                            },
                             onLongPress: {
+                                showModeMenu = false
                                 showSecretSettings = true
                             }
                         )
@@ -44,31 +51,26 @@ struct ContentView: View {
 
                     Spacer()
 
+                    // Right-aligned display + history line
                     VStack(alignment: .trailing, spacing: 4) {
                         if !vm.historyText.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                Text(vm.historyText)
-                                    .font(.system(size: 24, weight: .regular))
-                                    .foregroundColor(Color(white: 0.55))
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            TrailingScrollText(
+                                text: vm.historyText,
+                                font: .system(size: 24, weight: .regular),
+                                color: Color(white: 0.55)
+                            )
+                            .frame(height: 30)
                         }
 
-                        Text(vm.displayText)
-                            .font(.system(size: displayFontSize(for: vm.displayText), weight: .light))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.45)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        TrailingScrollText(
+                            text: vm.displayText,
+                            font: .system(size: displayFontSize(for: vm.displayText), weight: .light),
+                            color: .white
+                        )
+                        .frame(height: 92)
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 10)
                     .padding(.bottom, 6)
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 3) {
-                        showSecretSettings = true
-                    }
 
                     ForEach(rows.indices, id: \.self) { rowIndex in
                         HStack(spacing: spacing) {
@@ -79,10 +81,12 @@ struct ContentView: View {
                                     activeOperator: vm.activeOperator,
                                     buttonSize: buttonSize
                                 ) {
+                                    showModeMenu = false
                                     handle(button)
                                 }
                                 .simultaneousGesture(
-                                    LongPressGesture(minimumDuration: 0.6).onEnded { _ in
+                                    LongPressGesture(minimumDuration: 2.0).onEnded { _ in
+                                        showModeMenu = false
                                         handleLongPress(button)
                                     }
                                 )
@@ -92,6 +96,15 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, 16)
+
+                if showModeMenu {
+                    ModeMenuPopover(selectedMode: $vm.selectedMode) {
+                        showModeMenu = false
+                    }
+                    .padding(.top, 56)
+                    .padding(.trailing, 16)
+                    .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .topTrailing)))
+                }
             }
         }
         .sheet(isPresented: $showHistory) {
@@ -104,9 +117,9 @@ struct ContentView: View {
     }
 
     private func displayFontSize(for text: String) -> CGFloat {
-        if text.count > 11 { return 48 }
-        if text.count > 8 { return 62 }
-        return 78
+        if text.count > 11 { return 54 }
+        if text.count > 8 { return 68 }
+        return 84
     }
 
     private func handle(_ button: CalcButton) {
@@ -130,6 +143,77 @@ struct ContentView: View {
             vm.armNextEquals()
         default:
             break
+        }
+    }
+}
+
+struct TrailingScrollText: View {
+    let text: String
+    let font: Font
+    let color: Color
+
+    var body: some View {
+        GeometryReader { outer in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Text(text)
+                        .font(font)
+                        .foregroundColor(color)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .frame(minWidth: outer.size.width, alignment: .trailing)
+            }
+            .defaultScrollAnchor(.trailing)
+        }
+    }
+}
+
+struct ModeMenuPopover: View {
+    @Binding var selectedMode: CalculatorMode
+    let onDismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            menuRow(mode: .basic, icon: "plus.forwardslash.minus")
+            Divider().background(Color.white.opacity(0.12))
+            menuRow(mode: .scientific, icon: "function")
+            Divider().background(Color.white.opacity(0.12))
+            menuRow(mode: .mathsNotes, icon: "pencil.and.scribble")
+            Divider().background(Color.white.opacity(0.12))
+            menuRow(mode: .convert, icon: "arrow.left.arrow.right")
+        }
+        .frame(width: 220)
+        .background(Color(white: 0.17))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
+    }
+
+    private func menuRow(mode: CalculatorMode, icon: String) -> some View {
+        Button {
+            selectedMode = mode
+            onDismiss()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: selectedMode == mode ? "checkmark" : "")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 16)
+                Text(mode.rawValue)
+                    .font(.system(size: 17))
+                    .foregroundColor(.white)
+                Spacer()
+                Image(systemName: icon)
+                    .font(.system(size: 16))
+                    .foregroundColor(.white.opacity(0.85))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
     }
 }
@@ -182,6 +266,7 @@ struct HistorySheetView: View {
 struct TopCircleIcon: View {
     let systemName: String
     let size: CGFloat
+    var holdDuration: Double = 2.0
     var onTap: () -> Void = {}
     var onLongPress: (() -> Void)? = nil
 
@@ -200,7 +285,7 @@ struct TopCircleIcon: View {
             onTap()
         }
         .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.6).onEnded { _ in
+            LongPressGesture(minimumDuration: holdDuration).onEnded { _ in
                 onLongPress?()
             }
         )
