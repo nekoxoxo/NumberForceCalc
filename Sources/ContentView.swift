@@ -13,42 +13,54 @@ struct ContentView: View {
     ]
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
+        GeometryReader { geo in
+            let spacing: CGFloat = 14
+            let horizontalPadding: CGFloat = 16
+            let buttonSize = (geo.size.width - (horizontalPadding * 2) - (spacing * 3)) / 4
 
-            VStack(spacing: 12) {
-                Spacer()
+            ZStack {
+                Color.black.ignoresSafeArea()
 
-                HStack {
+                VStack(spacing: spacing) {
                     Spacer()
-                    Text(vm.displayText)
-                        .font(.system(size: fontSize(for: vm.displayText), weight: .light))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.4)
-                        .padding(.horizontal, 20)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture(count: 3) {
-                    showSecretSettings = true
-                }
 
-                ForEach(rows.indices, id: \.self) { rowIndex in
-                    HStack(spacing: 12) {
-                        ForEach(rows[rowIndex]) { button in
-                            CalcButtonView(button: button, activeOperator: vm.activeOperator) {
-                                handle(button)
-                            }
-                            .simultaneousGesture(
-                                LongPressGesture(minimumDuration: 0.6).onEnded { _ in
-                                    handleLongPress(button)
+                    HStack {
+                        Spacer()
+                        Text(vm.displayText)
+                            .font(.system(size: fontSize(for: vm.displayText), weight: .light))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.4)
+                            .padding(.horizontal, 8)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 3) {
+                        showSecretSettings = true
+                    }
+
+                    ForEach(rows.indices, id: \.self) { rowIndex in
+                        HStack(spacing: spacing) {
+                            ForEach(rows[rowIndex]) { button in
+                                CalcButtonView(
+                                    button: button,
+                                    activeOperator: vm.activeOperator,
+                                    buttonSize: buttonSize,
+                                    spacing: spacing
+                                ) {
+                                    handle(button)
                                 }
-                            )
+                                .simultaneousGesture(
+                                    LongPressGesture(minimumDuration: 0.6).onEnded { _ in
+                                        handleLongPress(button)
+                                    }
+                                )
+                            }
                         }
                     }
                 }
+                .padding(.horizontal, horizontalPadding)
+                .padding(.bottom, 16)
             }
-            .padding(.bottom, 16)
         }
         .sheet(isPresented: $showSecretSettings) {
             SecretSettingsView(vm: vm)
@@ -56,9 +68,9 @@ struct ContentView: View {
     }
 
     private func fontSize(for text: String) -> CGFloat {
-        if text.count > 9 { return 54 }
-        if text.count > 7 { return 68 }
-        return 84
+        if text.count > 9 { return 56 }
+        if text.count > 7 { return 70 }
+        return 88
     }
 
     private func handle(_ button: CalcButton) {
@@ -121,24 +133,33 @@ enum CalcButton: Identifiable {
 struct CalcButtonView: View {
     let button: CalcButton
     let activeOperator: String?
+    let buttonSize: CGFloat
+    let spacing: CGFloat
     let action: () -> Void
 
     var body: some View {
         let isWide = button.id == "0"
+        let width = isWide ? (buttonSize * 2 + spacing) : buttonSize
         let isHighlightedOp: Bool = {
             if case .op(let sym) = button { return activeOperator == sym }
             return false
         }()
 
         Button(action: action) {
-            Text(button.title)
-                .font(.system(size: 34, weight: .medium))
-                .foregroundColor(foregroundColor(isHighlighted: isHighlightedOp))
-                .frame(maxWidth: isWide ? .infinity : nil)
-                .frame(width: isWide ? nil : 80, height: 80)
-                .padding(.leading, isWide ? 28 : 0)
-                .background(backgroundColor(isHighlighted: isHighlightedOp))
-                .clipShape(Capsule())
+            HStack {
+                if isWide {
+                    Text(button.title)
+                        .padding(.leading, buttonSize * 0.36)
+                    Spacer()
+                } else {
+                    Text(button.title)
+                }
+            }
+            .font(.system(size: buttonSize * 0.42, weight: .medium))
+            .foregroundColor(foregroundColor(isHighlighted: isHighlightedOp))
+            .frame(width: width, height: buttonSize)
+            .background(backgroundColor(isHighlighted: isHighlightedOp))
+            .clipShape(Capsule())
         }
     }
 
