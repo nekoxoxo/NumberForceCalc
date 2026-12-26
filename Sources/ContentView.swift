@@ -5,7 +5,7 @@ struct ContentView: View {
     @State private var showSecretSettings = false
 
     private let rows: [[CalcButton]] = [
-        [.backspace, .ac, .percent, .op("÷")],
+        [.backspace, .c, .percent, .op("÷")],
         [.digit("7"), .digit("8"), .digit("9"), .op("×")],
         [.digit("4"), .digit("5"), .digit("6"), .op("−")],
         [.digit("1"), .digit("2"), .digit("3"), .op("+")],
@@ -14,42 +14,53 @@ struct ContentView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let spacing: CGFloat = 14
-            let horizontalPadding: CGFloat = 16
+            // Tight iOS 18 spacing: 10pt between circles, 12pt side padding
+            let spacing: CGFloat = 10
+            let horizontalPadding: CGFloat = 12
             let buttonSize = (geo.size.width - (horizontalPadding * 2) - (spacing * 3)) / 4
 
             ZStack {
                 Color.black.ignoresSafeArea()
 
                 VStack(spacing: spacing) {
-                    // Top subtle icons matching iOS 18+ Calculator
+                    // Top Bar
                     HStack {
-                        TopCircleIcon(systemName: "clock.arrow.circlepath", size: 44) {
-                            // Optional: keep for realism or wire a secret check
+                        TopCircleIcon(systemName: "clock.arrow.circlepath", size: 40) {
+                            // Hidden log/history placeholder
                         }
                         Spacer()
-                        TopCircleIcon(systemName: "rectangle.grid.2x2", size: 44) {
+                        TopCircleIcon(systemName: "calculator", size: 40) {
                             showSecretSettings = true
                         }
                     }
+                    .padding(.horizontal, 4)
                     .padding(.top, 4)
 
                     Spacer()
 
-                    HStack {
+                    // Display (Large numbers & active operator)
+                    HStack(alignment: .lastTextBaseline, spacing: 6) {
                         Spacer()
                         Text(vm.displayText)
                             .font(.system(size: fontSize(for: vm.displayText), weight: .light))
                             .foregroundColor(.white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.4)
-                            .padding(.horizontal, 8)
+                        
+                        if let op = vm.activeOperator {
+                            Text(op)
+                                .font(.system(size: 40, weight: .light))
+                                .foregroundColor(.white)
+                        }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 4)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 3) {
                         showSecretSettings = true
                     }
 
+                    // Button Grid
                     ForEach(rows.indices, id: \.self) { rowIndex in
                         HStack(spacing: spacing) {
                             ForEach(rows[rowIndex]) { button in
@@ -79,15 +90,15 @@ struct ContentView: View {
     }
 
     private func fontSize(for text: String) -> CGFloat {
-        if text.count > 9 { return 56 }
-        if text.count > 7 { return 70 }
-        return 88
+        if text.count > 9 { return 62 }
+        if text.count > 7 { return 78 }
+        return 94
     }
 
     private func handle(_ button: CalcButton) {
         switch button {
         case .backspace: vm.backspace()
-        case .ac: vm.reset()
+        case .c: vm.reset()
         case .plusMinus: vm.toggleSign()
         case .percent: vm.percent()
         case .decimal: vm.tapDecimal()
@@ -99,7 +110,7 @@ struct ContentView: View {
 
     private func handleLongPress(_ button: CalcButton) {
         switch button {
-        case .ac:
+        case .c:
             vm.armAfterTwoOps()
         case .plusMinus:
             vm.armNextEquals()
@@ -117,24 +128,24 @@ struct TopCircleIcon: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 18, weight: .medium))
+                .font(.system(size: 19, weight: .regular))
                 .foregroundColor(.white.opacity(0.9))
                 .frame(width: size, height: size)
-                .background(Color(white: 0.16))
+                .background(Color(white: 0.15))
                 .clipShape(Circle())
         }
     }
 }
 
 enum CalcButton: Identifiable {
-    case backspace, ac, plusMinus, percent, decimal, equals
+    case backspace, c, plusMinus, percent, decimal, equals
     case digit(String)
     case op(String)
 
     var id: String {
         switch self {
         case .backspace: return "bksp"
-        case .ac: return "ac"
+        case .c: return "c"
         case .plusMinus: return "pm"
         case .percent: return "pct"
         case .decimal: return "dec"
@@ -171,34 +182,34 @@ struct CalcButtonView: View {
         switch button {
         case .backspace:
             Image(systemName: "delete.left")
-                .font(.system(size: buttonSize * 0.34, weight: .regular))
-        case .ac:
-            Text("AC")
-                .font(.system(size: buttonSize * 0.34, weight: .medium))
+                .font(.system(size: buttonSize * 0.36, weight: .regular))
+        case .c:
+            Text("C")
+                .font(.system(size: buttonSize * 0.44, weight: .regular))
         case .plusMinus:
             Image(systemName: "plus.forwardslash.minus")
-                .font(.system(size: buttonSize * 0.34, weight: .regular))
+                .font(.system(size: buttonSize * 0.38, weight: .regular))
         case .percent:
             Text("%")
-                .font(.system(size: buttonSize * 0.38, weight: .medium))
+                .font(.system(size: buttonSize * 0.44, weight: .regular))
         case .decimal:
             Text(".")
-                .font(.system(size: buttonSize * 0.44, weight: .medium))
+                .font(.system(size: buttonSize * 0.48, weight: .medium))
         case .equals:
             Text("=")
-                .font(.system(size: buttonSize * 0.44, weight: .medium))
+                .font(.system(size: buttonSize * 0.48, weight: .regular))
         case .digit(let d):
             Text(d)
-                .font(.system(size: buttonSize * 0.42, weight: .regular))
+                .font(.system(size: buttonSize * 0.48, weight: .regular))
         case .op(let o):
             Text(o)
-                .font(.system(size: buttonSize * 0.44, weight: .regular))
+                .font(.system(size: buttonSize * 0.48, weight: .regular))
         }
     }
 
     private func backgroundColor(isHighlighted: Bool) -> Color {
         switch button {
-        case .backspace, .ac, .percent:
+        case .backspace, .c, .percent:
             return Color(white: 0.28)
         case .op, .equals:
             return isHighlighted ? .white : .orange
@@ -213,34 +224,6 @@ struct CalcButtonView: View {
             return isHighlighted ? .orange : .white
         default:
             return .white
-        }
-    }
-}
-
-struct SecretSettingsView: View {
-    @ObservedObject var vm: CalculatorViewModel
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationView {
-            Form {
-                Section("Force Trigger") {
-                    Picker("Mode", selection: $vm.forceMode) {
-                        Text("Off").tag(ForceMode.off)
-                        Text("After 2 Operations").tag(ForceMode.afterTwoOps)
-                        Text("Arm Next =").tag(ForceMode.armedNextEquals)
-                    }
-                }
-                Section("Target Output") {
-                    Toggle("Use Live Date + Time (DDMMHHmm)", isOn: $vm.useLiveDateTime)
-                    TextField("Custom Number", text: $vm.customTarget)
-                        .keyboardType(.numberPad)
-                }
-            }
-            .navigationTitle("Force Setup")
-            .toolbar {
-                Button("Done") { dismiss() }
-            }
         }
     }
 }
