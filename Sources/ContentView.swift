@@ -5,7 +5,7 @@ struct ContentView: View {
     @State private var showSecretSettings = false
 
     private let rows: [[CalcButton]] = [
-        [.backspace, .c, .percent, .op("÷")],
+        [.backspace, .clear, .percent, .op("÷")],
         [.digit("7"), .digit("8"), .digit("9"), .op("×")],
         [.digit("4"), .digit("5"), .digit("6"), .op("−")],
         [.digit("1"), .digit("2"), .digit("3"), .op("+")],
@@ -14,7 +14,6 @@ struct ContentView: View {
 
     var body: some View {
         GeometryReader { geo in
-            // Tight iOS 18 spacing: 10pt between circles, 12pt side padding
             let spacing: CGFloat = 10
             let horizontalPadding: CGFloat = 12
             let buttonSize = (geo.size.width - (horizontalPadding * 2) - (spacing * 3)) / 4
@@ -23,38 +22,51 @@ struct ContentView: View {
                 Color.black.ignoresSafeArea()
 
                 VStack(spacing: spacing) {
-                    // Top Bar
+                    // Top Bar: left history icon, right calculator glyph (long-press opens Force Setup)
                     HStack {
                         TopCircleIcon(systemName: "clock.arrow.circlepath", size: 40) {
-                            // Hidden log/history placeholder
+                            // Authentic inert button
                         }
                         Spacer()
-                        TopCircleIcon(systemName: "calculator", size: 40) {
-                            showSecretSettings = true
-                        }
+                        TopCircleIcon(
+                            systemName: "rectangle.grid.2x2",
+                            size: 40,
+                            onTap: {
+                                // Normal tap does nothing, matching iOS Calculator
+                            },
+                            onLongPress: {
+                                showSecretSettings = true
+                            }
+                        )
                     }
                     .padding(.horizontal, 4)
                     .padding(.top, 4)
 
                     Spacer()
 
-                    // Display (Large numbers & active operator)
-                    HStack(alignment: .lastTextBaseline, spacing: 6) {
-                        Spacer()
-                        Text(vm.displayText)
-                            .font(.system(size: fontSize(for: vm.displayText), weight: .light))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.4)
+                    // Display Area (History line + Straight-line scrolling expression/result)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        if !vm.historyText.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                Text(vm.historyText)
+                                    .font(.system(size: 24, weight: .regular))
+                                    .foregroundColor(Color(white: 0.55))
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
 
-                        if let op = vm.activeOperator {
-                            Text(op)
-                                .font(.system(size: 40, weight: .light))
+                        HStack {
+                            Spacer()
+                            Text(vm.displayText)
+                                .font(.system(size: displayFontSize(for: vm.displayText), weight: .light))
                                 .foregroundColor(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.45)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 4)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 3) {
                         showSecretSettings = true
@@ -66,6 +78,7 @@ struct ContentView: View {
                             ForEach(rows[rowIndex]) { button in
                                 CalcButtonView(
                                     button: button,
+                                    clearLabel: vm.isClearAll ? "AC" : "C",
                                     activeOperator: vm.activeOperator,
                                     buttonSize: buttonSize
                                 ) {
@@ -89,16 +102,16 @@ struct ContentView: View {
         }
     }
 
-    private func fontSize(for text: String) -> CGFloat {
-        if text.count > 9 { return 62 }
-        if text.count > 7 { return 78 }
-        return 94
+    private func displayFontSize(for text: String) -> CGFloat {
+        if text.count > 11 { return 48 }
+        if text.count > 8 { return 62 }
+        return 78
     }
 
     private func handle(_ button: CalcButton) {
         switch button {
         case .backspace: vm.backspace()
-        case .c: vm.reset()
+        case .clear: vm.reset()
         case .plusMinus: vm.toggleSign()
         case .percent: vm.percent()
         case .decimal: vm.tapDecimal()
@@ -110,7 +123,7 @@ struct ContentView: View {
 
     private func handleLongPress(_ button: CalcButton) {
         switch button {
-        case .c:
+        case .clear:
             vm.armAfterTwoOps()
         case .plusMinus:
             vm.armNextEquals()
@@ -123,29 +136,40 @@ struct ContentView: View {
 struct TopCircleIcon: View {
     let systemName: String
     let size: CGFloat
-    let action: () -> Void
+    var onTap: () -> Void = {}
+    var onLongPress: (() -> Void)? = nil
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 19, weight: .regular))
-                .foregroundColor(.white.opacity(0.9))
+        ZStack {
+            Circle()
+                .fill(Color(white: 0.16))
                 .frame(width: size, height: size)
-                .background(Color(white: 0.15))
-                .clipShape(Circle())
+
+            Image(systemName: systemName)
+                .font(.system(size: 16, weight: .regular))
+                .foregroundColor(.white.opacity(0.9))
         }
+        .contentShape(Circle())
+        .onTapGesture {
+            onTap()
+        }
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.6).onEnded { _ in
+                onLongPress?()
+            }
+        )
     }
 }
 
 enum CalcButton: Identifiable {
-    case backspace, c, plusMinus, percent, decimal, equals
+    case backspace, clear, plusMinus, percent, decimal, equals
     case digit(String)
     case op(String)
 
     var id: String {
         switch self {
         case .backspace: return "bksp"
-        case .c: return "c"
+        case .clear: return "clear"
         case .plusMinus: return "pm"
         case .percent: return "pct"
         case .decimal: return "dec"
@@ -158,6 +182,7 @@ enum CalcButton: Identifiable {
 
 struct CalcButtonView: View {
     let button: CalcButton
+    let clearLabel: String
     let activeOperator: String?
     let buttonSize: CGFloat
     let action: () -> Void
@@ -183,9 +208,9 @@ struct CalcButtonView: View {
         case .backspace:
             Image(systemName: "delete.left")
                 .font(.system(size: buttonSize * 0.36, weight: .regular))
-        case .c:
-            Text("C")
-                .font(.system(size: buttonSize * 0.44, weight: .regular))
+        case .clear:
+            Text(clearLabel)
+                .font(.system(size: buttonSize * 0.42, weight: .regular))
         case .plusMinus:
             Image(systemName: "plus.forwardslash.minus")
                 .font(.system(size: buttonSize * 0.38, weight: .regular))
@@ -209,7 +234,7 @@ struct CalcButtonView: View {
 
     private func backgroundColor(isHighlighted: Bool) -> Color {
         switch button {
-        case .backspace, .c, .percent:
+        case .backspace, .clear, .percent:
             return Color(white: 0.28)
         case .op, .equals:
             return isHighlighted ? .white : .orange
