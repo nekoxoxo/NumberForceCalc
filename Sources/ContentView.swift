@@ -22,18 +22,17 @@ struct ContentView: View {
                 Color.black.ignoresSafeArea()
 
                 VStack(spacing: spacing) {
-                    // Top Bar: left history icon, right calculator glyph (long-press opens Force Setup)
                     HStack {
-                        TopCircleIcon(systemName: "clock.arrow.circlepath", size: 40) {
-                            // Authentic inert button
-                        }
+                        TopCircleIcon(
+                            systemName: "clock.arrow.circlepath",
+                            size: 40,
+                            onTap: {}
+                        )
                         Spacer()
                         TopCircleIcon(
                             systemName: "rectangle.grid.2x2",
                             size: 40,
-                            onTap: {
-                                // Normal tap does nothing, matching iOS Calculator
-                            },
+                            onTap: {},
                             onLongPress: {
                                 showSecretSettings = true
                             }
@@ -44,7 +43,6 @@ struct ContentView: View {
 
                     Spacer()
 
-                    // Display Area (History line + Straight-line scrolling expression/result)
                     VStack(alignment: .trailing, spacing: 4) {
                         if !vm.historyText.isEmpty {
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -72,7 +70,6 @@ struct ContentView: View {
                         showSecretSettings = true
                     }
 
-                    // Button Grid
                     ForEach(rows.indices, id: \.self) { rowIndex in
                         HStack(spacing: spacing) {
                             ForEach(rows[rowIndex]) { button in
