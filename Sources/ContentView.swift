@@ -46,7 +46,7 @@ struct ContentView: View {
                             .foregroundColor(.white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.4)
-                        
+
                         if let op = vm.activeOperator {
                             Text(op)
                                 .font(.system(size: 40, weight: .light))
@@ -224,6 +224,34 @@ struct CalcButtonView: View {
             return isHighlighted ? .orange : .white
         default:
             return .white
+        }
+    }
+}
+
+struct SecretSettingsView: View {
+    @ObservedObject var vm: CalculatorViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section("Force Trigger") {
+                    Picker("Mode", selection: $vm.forceMode) {
+                        Text("Off").tag(ForceMode.off)
+                        Text("After 2 Operations").tag(ForceMode.afterTwoOps)
+                        Text("Arm Next =").tag(ForceMode.armedNextEquals)
+                    }
+                }
+                Section("Target Output") {
+                    Toggle("Use Live Date + Time (DDMMHHmm)", isOn: $vm.useLiveDateTime)
+                    TextField("Custom Number", text: $vm.customTarget)
+                        .keyboardType(.numberPad)
+                }
+            }
+            .navigationTitle("Force Setup")
+            .toolbar {
+                Button("Done") { dismiss() }
+            }
         }
     }
 }
