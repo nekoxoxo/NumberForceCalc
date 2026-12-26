@@ -9,118 +9,153 @@ enum ForceMode: String {
 
 final class CalculatorViewModel: ObservableObject {
     @Published var displayText: String = "0"
+    @Published var historyText: String = ""
     @Published var activeOperator: String? = nil
     @Published var forceMode: ForceMode = .off
     @Published var customTarget: String = "27120232"
     @Published var useLiveDateTime: Bool = true
+    @Published var showingResult: Bool = false
 
-    private var accumulator: Double? = nil
-    private var pendingOp: String? = nil
-    private var typingNewNumber: Bool = true
+    private var expression: String = ""
     private var opsCompleted: Int = 0
     private var isForcedResultActive: Bool = false
-    private var history: [String] = []
+
+    var isClearAll: Bool {
+        displayText == "0" && expression.isEmpty && !showingResult
+    }
 
     func tapDigit(_ digit: String) {
-        if isForcedResultActive {
-            reset()
+        if showingResult || isForcedResultActive {
+            expression = ""
+            historyText = ""
+            showingResult = false
+            isForcedResultActive = false
         }
-        if typingNewNumber || displayText == "0" {
-            displayText = digit
-            typingNewNumber = false
-        } else if displayText.count < 12 {
-            displayText += digit
+        if expression == "0" {
+            expression = digit
+        } else {
+            expression += digit
         }
+        activeOperator = nil
+        displayText = expression
     }
 
     func tapDecimal() {
-        if typingNewNumber {
-            displayText = "0."
-            typingNewNumber = false
-        } else if !displayText.contains(".") {
-            displayText += "."
+        if showingResult || isForcedResultActive {
+            expression = "0."
+            historyText = ""
+            showingResult = false
+            isForcedResultActive = false
+            displayText = expression
+            return
         }
+        let lastNumber = expression.split(whereSeparator: { "+−×÷".contains($0) }).last ?? ""
+        if lastNumber.contains(".") { return }
+        if expression.isEmpty || isLastCharOperator() {
+            expression += "0."
+        } else {
+            expression += "."
+        }
+        activeOperator = nil
+        displayText = expression
     }
 
     func backspace() {
-        if isForcedResultActive {
+        if showingResult || isForcedResultActive {
             reset()
             return
         }
-        if typingNewNumber { return }
-        if displayText.count <= 1 || (displayText.count == 2 && displayText.hasPrefix("-")) {
+        guard !expression.isEmpty else { return }
+        expression.removeLast()
+        if expression.isEmpty {
             displayText = "0"
-            typingNewNumber = true
+            activeOperator = nil
         } else {
-            displayText.removeLast()
+            displayText = expression
+            if let last = expression.last, "+−×÷".contains(last) {
+                activeOperator = String(last)
+            } else {
+                activeOperator = nil
+            }
         }
     }
 
     func tapOperator(_ op: String) {
-        let value = Double(displayText) ?? 0
-        if let currentAcc = accumulator, let currentOp = pendingOp, !typingNewNumber {
-            let result = apply(currentOp, lhs: currentAcc, rhs: value)
-            accumulator = result
-            displayText = formatNumber(result)
-            history.append("\(currentAcc) \(currentOp) \(value) = \(result)")
-            opsCompleted += 1
-        } else {
-            accumulator = value
+        if showingResult || isForcedResultActive {
+            expression = displayText
+            historyText = ""
+            showingResult = false
+            isForcedResultActive = false
         }
-        pendingOp = op
+        if expression.isEmpty {
+            expression = "0" + op
+        } else if isLastCharOperator() {
+            expression.removeLast()
+            expression += op
+        } else {
+            expression += op
+            opsCompleted += 1
+        }
         activeOperator = op
-        typingNewNumber = true
-        isForcedResultActive = false
+        displayText = expression
     }
 
     func tapEquals() {
-        let value = Double(displayText) ?? 0
-        if let currentAcc = accumulator, let currentOp = pendingOp {
-            let result = apply(currentOp, lhs: currentAcc, rhs: value)
-            history.append("\(currentAcc) \(currentOp) \(value) = \(result)")
-            opsCompleted += 1
+        guard !expression.isEmpty else { return }
+
+        var evalExpr = expression
+        if let last = evalExpr.last, "+−×÷".contains(last) {
+            evalExpr.removeLast()
         }
+
+        historyText = evalExpr
+        opsCompleted += 1
 
         if shouldForceNow() {
             displayText = resolveTargetNumber()
             isForcedResultActive = true
             forceMode = .off
-        } else if let currentAcc = accumulator, let currentOp = pendingOp {
-            let result = apply(currentOp, lhs: currentAcc, rhs: value)
+        } else {
+            let result = evaluate(evalExpr)
             displayText = formatNumber(result)
             isForcedResultActive = false
         }
 
-        accumulator = nil
-        pendingOp = nil
         activeOperator = nil
-        typingNewNumber = true
+        showingResult = true
     }
 
     func reset() {
-        displayText = "0"
-        accumulator = nil
-        pendingOp = nil
-        activeOperator = nil
-        typingNewNumber = true
-        opsCompleted = 0
-        isForcedResultActive = false
-        history.removeAll()
-    }
-
-    func toggleSign() {
-        if displayText == "0" { return }
-        if displayText.hasPrefix("-") {
-            displayText.removeFirst()
+        if !isClearAll && !showingResult && !expression.isEmpty {
+            expression = ""
+            displayText = "0"
+            activeOperator = nil
         } else {
-            displayText = "-" + displayText
+            expression = ""
+            displayText = "0"
+            historyText = ""
+            activeOperator = nil
+            opsCompleted = 0
+            showingResult = false
+            isForcedResultActive = false
         }
     }
 
+    func toggleSign() {
+        guard !expression.isEmpty else { return }
+        if expression.hasPrefix("-") {
+            expression.removeFirst()
+        } else {
+            expression = "-" + expression
+        }
+        displayText = expression
+    }
+
     func percent() {
-        let val = (Double(displayText) ?? 0) / 100.0
-        displayText = formatNumber(val)
-        typingNewNumber = true
+        guard let value = Double(displayText) else { return }
+        let res = value / 100.0
+        displayText = formatNumber(res)
+        expression = displayText
     }
 
     func armAfterTwoOps() {
@@ -132,14 +167,16 @@ final class CalculatorViewModel: ObservableObject {
         forceMode = .armedNextEquals
     }
 
+    private func isLastCharOperator() -> Bool {
+        guard let last = expression.last else { return false }
+        return "+−×÷".contains(last)
+    }
+
     private func shouldForceNow() -> Bool {
         switch forceMode {
-        case .off:
-            return false
-        case .armedNextEquals:
-            return true
-        case .afterTwoOps:
-            return opsCompleted >= 2
+        case .off: return false
+        case .armedNextEquals: return true
+        case .afterTwoOps: return opsCompleted >= 2
         }
     }
 
@@ -150,14 +187,13 @@ final class CalculatorViewModel: ObservableObject {
         return formatter.string(from: Date())
     }
 
-    private func apply(_ op: String, lhs: Double, rhs: Double) -> Double {
-        switch op {
-        case "+": return lhs + rhs
-        case "−": return lhs - rhs
-        case "×": return lhs * rhs
-        case "÷": return rhs == 0 ? 0 : lhs / rhs
-        default: return rhs
-        }
+    private func evaluate(_ raw: String) -> Double {
+        let sanitized = raw
+            .replacingOccurrences(of: "×", with: "*")
+            .replacingOccurrences(of: "÷", with: "/")
+            .replacingOccurrences(of: "−", with: "-")
+        let exp = NSExpression(format: sanitized)
+        return (exp.expressionValue(with: nil, context: nil) as? NSNumber)?.doubleValue ?? 0
     }
 
     private func formatNumber(_ value: Double) -> String {
