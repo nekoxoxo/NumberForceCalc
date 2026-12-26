@@ -5,11 +5,11 @@ struct ContentView: View {
     @State private var showSecretSettings = false
 
     private let rows: [[CalcButton]] = [
-        [.ac, .plusMinus, .percent, .op("÷")],
+        [.backspace, .ac, .percent, .op("÷")],
         [.digit("7"), .digit("8"), .digit("9"), .op("×")],
         [.digit("4"), .digit("5"), .digit("6"), .op("−")],
         [.digit("1"), .digit("2"), .digit("3"), .op("+")],
-        [.zero, .decimal, .equals]
+        [.plusMinus, .digit("0"), .decimal, .equals]
     ]
 
     var body: some View {
@@ -22,6 +22,18 @@ struct ContentView: View {
                 Color.black.ignoresSafeArea()
 
                 VStack(spacing: spacing) {
+                    // Top subtle icons matching iOS 18+ Calculator
+                    HStack {
+                        TopCircleIcon(systemName: "clock.arrow.circlepath", size: 44) {
+                            // Optional: keep for realism or wire a secret check
+                        }
+                        Spacer()
+                        TopCircleIcon(systemName: "rectangle.grid.2x2", size: 44) {
+                            showSecretSettings = true
+                        }
+                    }
+                    .padding(.top, 4)
+
                     Spacer()
 
                     HStack {
@@ -44,8 +56,7 @@ struct ContentView: View {
                                 CalcButtonView(
                                     button: button,
                                     activeOperator: vm.activeOperator,
-                                    buttonSize: buttonSize,
-                                    spacing: spacing
+                                    buttonSize: buttonSize
                                 ) {
                                     handle(button)
                                 }
@@ -75,6 +86,7 @@ struct ContentView: View {
 
     private func handle(_ button: CalcButton) {
         switch button {
+        case .backspace: vm.backspace()
         case .ac: vm.reset()
         case .plusMinus: vm.toggleSign()
         case .percent: vm.percent()
@@ -82,7 +94,6 @@ struct ContentView: View {
         case .digit(let d): vm.tapDigit(d)
         case .op(let o): vm.tapOperator(o)
         case .equals: vm.tapEquals()
-        case .zero: vm.tapDigit("0")
         }
     }
 
@@ -98,34 +109,38 @@ struct ContentView: View {
     }
 }
 
+struct TopCircleIcon: View {
+    let systemName: String
+    let size: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(.white.opacity(0.9))
+                .frame(width: size, height: size)
+                .background(Color(white: 0.16))
+                .clipShape(Circle())
+        }
+    }
+}
+
 enum CalcButton: Identifiable {
-    case ac, plusMinus, percent, decimal, equals, zero
+    case backspace, ac, plusMinus, percent, decimal, equals
     case digit(String)
     case op(String)
 
     var id: String {
         switch self {
+        case .backspace: return "bksp"
         case .ac: return "ac"
         case .plusMinus: return "pm"
         case .percent: return "pct"
         case .decimal: return "dec"
         case .equals: return "eq"
-        case .zero: return "0"
         case .digit(let d): return "d_\(d)"
         case .op(let o): return "op_\(o)"
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .ac: return "AC"
-        case .plusMinus: return "+/-"
-        case .percent: return "%"
-        case .decimal: return "."
-        case .equals: return "="
-        case .zero: return "0"
-        case .digit(let d): return d
-        case .op(let o): return o
         }
     }
 }
@@ -134,50 +149,66 @@ struct CalcButtonView: View {
     let button: CalcButton
     let activeOperator: String?
     let buttonSize: CGFloat
-    let spacing: CGFloat
     let action: () -> Void
 
     var body: some View {
-        let isWide = button.id == "0"
-        let width = isWide ? (buttonSize * 2 + spacing) : buttonSize
         let isHighlightedOp: Bool = {
             if case .op(let sym) = button { return activeOperator == sym }
             return false
         }()
 
         Button(action: action) {
-            HStack {
-                if isWide {
-                    Text(button.title)
-                        .padding(.leading, buttonSize * 0.36)
-                    Spacer()
-                } else {
-                    Text(button.title)
-                }
-            }
-            .font(.system(size: buttonSize * 0.42, weight: .medium))
-            .foregroundColor(foregroundColor(isHighlighted: isHighlightedOp))
-            .frame(width: width, height: buttonSize)
-            .background(backgroundColor(isHighlighted: isHighlightedOp))
-            .clipShape(Capsule())
+            content
+                .foregroundColor(foregroundColor(isHighlighted: isHighlightedOp))
+                .frame(width: buttonSize, height: buttonSize)
+                .background(backgroundColor(isHighlighted: isHighlightedOp))
+                .clipShape(Circle())
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch button {
+        case .backspace:
+            Image(systemName: "delete.left")
+                .font(.system(size: buttonSize * 0.34, weight: .regular))
+        case .ac:
+            Text("AC")
+                .font(.system(size: buttonSize * 0.34, weight: .medium))
+        case .plusMinus:
+            Image(systemName: "plus.forwardslash.minus")
+                .font(.system(size: buttonSize * 0.34, weight: .regular))
+        case .percent:
+            Text("%")
+                .font(.system(size: buttonSize * 0.38, weight: .medium))
+        case .decimal:
+            Text(".")
+                .font(.system(size: buttonSize * 0.44, weight: .medium))
+        case .equals:
+            Text("=")
+                .font(.system(size: buttonSize * 0.44, weight: .medium))
+        case .digit(let d):
+            Text(d)
+                .font(.system(size: buttonSize * 0.42, weight: .regular))
+        case .op(let o):
+            Text(o)
+                .font(.system(size: buttonSize * 0.44, weight: .regular))
         }
     }
 
     private func backgroundColor(isHighlighted: Bool) -> Color {
         switch button {
-        case .ac, .plusMinus, .percent:
-            return Color(white: 0.65)
+        case .backspace, .ac, .percent:
+            return Color(white: 0.28)
         case .op, .equals:
             return isHighlighted ? .white : .orange
         default:
-            return Color(white: 0.2)
+            return Color(white: 0.16)
         }
     }
 
     private func foregroundColor(isHighlighted: Bool) -> Color {
         switch button {
-        case .ac, .plusMinus, .percent:
-            return .black
         case .op, .equals:
             return isHighlighted ? .orange : .white
         default:
