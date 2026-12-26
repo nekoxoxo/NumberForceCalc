@@ -42,6 +42,20 @@ final class CalculatorViewModel: ObservableObject {
         }
     }
 
+    func backspace() {
+        if isForcedResultActive {
+            reset()
+            return
+        }
+        if typingNewNumber { return }
+        if displayText.count <= 1 || (displayText.count == 2 && displayText.hasPrefix("-")) {
+            displayText = "0"
+            typingNewNumber = true
+        } else {
+            displayText.removeLast()
+        }
+    }
+
     func tapOperator(_ op: String) {
         let value = Double(displayText) ?? 0
         if let currentAcc = accumulator, let currentOp = pendingOp, !typingNewNumber {
