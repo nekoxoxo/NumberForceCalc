@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var vm = CalculatorViewModel()
     @State private var showSecretSettings = false
+    @State private var showHistory = false
 
     private let rows: [[CalcButton]] = [
         [.backspace, .clear, .percent, .op("÷")],
@@ -26,7 +27,7 @@ struct ContentView: View {
                         TopCircleIcon(
                             systemName: "clock.arrow.circlepath",
                             size: 40,
-                            onTap: {}
+                            onTap: { showHistory = true }
                         )
                         Spacer()
                         TopCircleIcon(
@@ -54,14 +55,13 @@ struct ContentView: View {
                             .frame(maxWidth: .infinity, alignment: .trailing)
                         }
 
-                        HStack {
-                            Spacer()
-                            Text(vm.displayText)
-                                .font(.system(size: displayFontSize(for: vm.displayText), weight: .light))
-                                .foregroundColor(.white)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.45)
-                        }
+                        Text(vm.displayText)
+                            .font(.system(size: displayFontSize(for: vm.displayText), weight: .light))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.45)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                     .padding(.horizontal, 14)
                     .padding(.bottom, 6)
@@ -93,6 +93,10 @@ struct ContentView: View {
                 .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, 16)
             }
+        }
+        .sheet(isPresented: $showHistory) {
+            HistorySheetView(vm: vm)
+                .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showSecretSettings) {
             SecretSettingsView(vm: vm)
@@ -126,6 +130,51 @@ struct ContentView: View {
             vm.armNextEquals()
         default:
             break
+        }
+    }
+}
+
+struct HistorySheetView: View {
+    @ObservedObject var vm: CalculatorViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            List {
+                if vm.historyEntries.isEmpty {
+                    Text("No history yet")
+                        .foregroundColor(.secondary)
+                } else {
+                    Section("Today") {
+                        ForEach(vm.historyEntries) { entry in
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(entry.expression)
+                                    .font(.system(size: 16))
+                                    .foregroundColor(.secondary)
+                                Text(entry.result)
+                                    .font(.system(size: 24, weight: .medium))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.vertical, 4)
+                            .onTapGesture {
+                                vm.displayText = entry.result
+                                vm.showingResult = true
+                                dismiss()
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("History")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Clear") { vm.clearHistory() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
     }
 }
