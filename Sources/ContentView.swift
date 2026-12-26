@@ -154,18 +154,26 @@ struct TrailingScrollText: View {
 
     var body: some View {
         GeometryReader { outer in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    Text(text)
-                        .font(font)
-                        .foregroundColor(color)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        Text(text)
+                            .font(font)
+                            .foregroundColor(color)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .id("trailingAnchor")
+                    }
+                    .frame(minWidth: outer.size.width, alignment: .trailing)
                 }
-                .frame(minWidth: outer.size.width, alignment: .trailing)
+                .onAppear {
+                    proxy.scrollTo("trailingAnchor", anchor: .trailing)
+                }
+                .onChange(of: text) { _ in
+                    proxy.scrollTo("trailingAnchor", anchor: .trailing)
+                }
             }
-            .defaultScrollAnchor(.trailing)
         }
     }
 }
