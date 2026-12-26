@@ -7,6 +7,13 @@ enum ForceMode: String {
     case armedNextEquals
 }
 
+enum CalculatorMode: String, CaseIterable {
+    case basic = "Basic"
+    case scientific = "Scientific"
+    case mathsNotes = "Maths Notes"
+    case convert = "Convert"
+}
+
 struct HistoryEntry: Identifiable {
     let id = UUID()
     let expression: String
@@ -19,6 +26,7 @@ final class CalculatorViewModel: ObservableObject {
     @Published var historyText: String = ""
     @Published var historyEntries: [HistoryEntry] = []
     @Published var activeOperator: String? = nil
+    @Published var selectedMode: CalculatorMode = .basic
     @Published var forceMode: ForceMode = .off
     @Published var customTarget: String = "27120232"
     @Published var useLiveDateTime: Bool = true
@@ -29,7 +37,7 @@ final class CalculatorViewModel: ObservableObject {
     private var isForcedResultActive: Bool = false
 
     var isClearAll: Bool {
-        displayText == "0" && expression.isEmpty && !showingResult
+        showingResult || (displayText == "0" && expression.isEmpty)
     }
 
     func tapDigit(_ digit: String) {
@@ -45,7 +53,7 @@ final class CalculatorViewModel: ObservableObject {
             expression += digit
         }
         activeOperator = nil
-        displayText = expression
+        displayText = formatExpression(expression)
     }
 
     func tapDecimal() {
@@ -65,7 +73,7 @@ final class CalculatorViewModel: ObservableObject {
             expression += "."
         }
         activeOperator = nil
-        displayText = expression
+        displayText = formatExpression(expression)
     }
 
     func backspace() {
@@ -79,7 +87,7 @@ final class CalculatorViewModel: ObservableObject {
             displayText = "0"
             activeOperator = nil
         } else {
-            displayText = expression
+            displayText = formatExpression(expression)
             if let last = expression.last, "+−×÷".contains(last) {
                 activeOperator = String(last)
             } else {
@@ -90,7 +98,7 @@ final class CalculatorViewModel: ObservableObject {
 
     func tapOperator(_ op: String) {
         if showingResult || isForcedResultActive {
-            expression = displayText
+            expression = displayText.replacingOccurrences(of: ",", with: "")
             historyText = ""
             showingResult = false
             isForcedResultActive = false
@@ -105,33 +113,39 @@ final class CalculatorViewModel: ObservableObject {
             opsCompleted += 1
         }
         activeOperator = op
-        displayText = expression
+        displayText = formatExpression(expression)
     }
 
     func tapEquals() {
         guard !expression.isEmpty else { return }
 
         var evalExpr = expression
-        if let last = evalExpr.last, "+−×÷".contains(last) {
+        while let last = evalExpr.last, "+−×÷".contains(last) {
             evalExpr.removeLast()
         }
+        guard !evalExpr.isEmpty else { return }
 
-        historyText = evalExpr
+        let formattedExpr = formatExpression(evalExpr)
+        historyText = formattedExpr
         opsCompleted += 1
 
         let finalResult: String
         if shouldForceNow() {
-            finalResult = resolveTargetNumber()
+            finalResult = formatNumberString(resolveTargetNumber())
             isForcedResultActive = true
             forceMode = .off
+        } else if let value = evaluateTokenized(evalExpr) {
+            finalResult = formatNumber(value)
+            isForcedResultActive = false
         } else {
-            let result = evaluate(evalExpr)
-            finalResult = formatNumber(result)
+            finalResult = "Error"
             isForcedResultActive = false
         }
 
         displayText = finalResult
-        historyEntries.insert(HistoryEntry(expression: evalExpr, result: finalResult), at: 0)
+        if finalResult != "Error" {
+            historyEntries.insert(HistoryEntry(expression: formattedExpr, result: finalResult), at: 0)
+        }
         activeOperator = nil
         showingResult = true
     }
@@ -142,36 +156,57 @@ final class CalculatorViewModel: ObservableObject {
     }
 
     func reset() {
-        if !isClearAll && !showingResult && !expression.isEmpty {
-            expression = ""
-            displayText = "0"
-            activeOperator = nil
-        } else {
-            expression = ""
-            displayText = "0"
-            historyText = ""
-            activeOperator = nil
-            opsCompleted = 0
-            showingResult = false
-            isForcedResultActive = false
-        }
+        expression = ""
+        displayText = "0"
+        historyText = ""
+        activeOperator = nil
+        opsCompleted = 0
+        showingResult = false
+        isForcedResultActive = false
     }
 
     func toggleSign() {
+        if showingResult {
+            let cleaned = displayText.replacingOccurrences(of: ",", with: "")
+            guard let val = Double(cleaned), val != 0 else { return }
+            let flipped = -val
+            displayText = formatNumber(flipped)
+            expression = formatRawDouble(flipped)
+            return
+        }
+
         guard !expression.isEmpty else { return }
-        if expression.hasPrefix("-") {
+        var opIndex: String.Index? = nil
+        for i in expression.indices.dropFirst() {
+            if "+−×÷".contains(expression[i]) {
+                opIndex = i
+            }
+        }
+
+        if let idx = opIndex {
+            let afterOp = expression.index(after: idx)
+            let prefix = String(expression[..<afterOp])
+            let tail = String(expression[afterOp...])
+            if tail.hasPrefix("-") {
+                expression = prefix + String(tail.dropFirst())
+            } else {
+                expression = prefix + "-" + tail
+            }
+        } else if expression.hasPrefix("-") {
             expression.removeFirst()
         } else {
             expression = "-" + expression
         }
-        displayText = expression
+        displayText = formatExpression(expression)
     }
 
     func percent() {
-        guard let value = Double(displayText) else { return }
-        let res = value / 100.0
-        displayText = formatNumber(res)
-        expression = displayText
+        let raw = Double(displayText.replacingOccurrences(of: ",", with: "")) ?? 0
+        let res = raw / 100.0
+        let formatted = formatNumber(res)
+        displayText = formatted
+        expression = formatRawDouble(res)
+        showingResult = true
     }
 
     func armAfterTwoOps() {
@@ -203,19 +238,126 @@ final class CalculatorViewModel: ObservableObject {
         return formatter.string(from: Date())
     }
 
-    private func evaluate(_ raw: String) -> Double {
-        let sanitized = raw
-            .replacingOccurrences(of: "×", with: "*")
-            .replacingOccurrences(of: "÷", with: "/")
-            .replacingOccurrences(of: "−", with: "-")
-        let exp = NSExpression(format: sanitized)
-        return (exp.expressionValue(with: nil, context: nil) as? NSNumber)?.doubleValue ?? 0
+    private func evaluateTokenized(_ raw: String) -> Double? {
+        enum Token {
+            case number(Double)
+            case op(Character)
+        }
+
+        var tokens: [Token] = []
+        var buf = ""
+        let chars = Array(raw)
+        var i = 0
+
+        while i < chars.count {
+            let c = chars[i]
+            let isUnaryMinus = (c == "−" || c == "-") && (
+                tokens.isEmpty || {
+                    if case .op = tokens.last { return true }
+                    return false
+                }()
+            )
+
+            if c.isNumber || c == "." || isUnaryMinus {
+                buf.append(c == "−" ? "-" : c)
+                i += 1
+            } else if "+−×÷".contains(c) {
+                if !buf.isEmpty {
+                    guard let n = Double(buf) else { return nil }
+                    tokens.append(.number(n))
+                    buf = ""
+                }
+                tokens.append(.op(c))
+                i += 1
+            } else {
+                return nil
+            }
+        }
+
+        if !buf.isEmpty {
+            guard let n = Double(buf) else { return nil }
+            tokens.append(.number(n))
+        }
+        guard !tokens.isEmpty else { return nil }
+
+        // Pass 1: × and ÷
+        var reduced: [Token] = []
+        var idx = 0
+        while idx < tokens.count {
+            if case .op(let sym) = tokens[idx], (sym == "×" || sym == "÷"),
+               case .number(let lhs) = reduced.last,
+               idx + 1 < tokens.count,
+               case .number(let rhs) = tokens[idx + 1] {
+                reduced.removeLast()
+                if sym == "×" {
+                    reduced.append(.number(lhs * rhs))
+                } else {
+                    if rhs == 0 { return nil }
+                    reduced.append(.number(lhs / rhs))
+                }
+                idx += 2
+            } else {
+                reduced.append(tokens[idx])
+                idx += 1
+            }
+        }
+
+        // Pass 2: + and −
+        guard case .number(var acc) = reduced.first else { return nil }
+        idx = 1
+        while idx + 1 < reduced.count {
+            if case .op(let sym) = reduced[idx], case .number(let rhs) = reduced[idx + 1] {
+                if sym == "+" { acc += rhs }
+                else if sym == "−" || sym == "-" { acc -= rhs }
+            }
+            idx += 2
+        }
+        return acc.isFinite ? acc : nil
     }
 
-    private func formatNumber(_ value: Double) -> String {
+    private func formatExpression(_ raw: String) -> String {
+        var result = ""
+        var currentToken = ""
+        for ch in raw {
+            if "+×÷".contains(ch) || (ch == "−" && !currentToken.isEmpty) {
+                if !currentToken.isEmpty {
+                    result += formatNumberString(currentToken)
+                    currentToken = ""
+                }
+                result.append(ch)
+            } else {
+                currentToken.append(ch)
+            }
+        }
+        if !currentToken.isEmpty {
+            result += formatNumberString(currentToken)
+        }
+        return result.isEmpty ? "0" : result
+    }
+
+    private func formatNumberString(_ raw: String) -> String {
+        if raw == "-" || raw == "−" { return "−" }
+        if raw.hasSuffix(".") {
+            let prefix = String(raw.dropLast())
+            return formatNumberString(prefix) + "."
+        }
+        let normalized = raw.replacingOccurrences(of: "−", with: "-")
+        guard let val = Double(normalized), !normalized.lowercased().contains("e") else { return raw }
+        return formatNumber(val)
+    }
+
+    private func formatRawDouble(_ value: Double) -> String {
         if value.truncatingRemainder(dividingBy: 1) == 0 && abs(value) < 1e12 {
             return String(Int64(value))
         }
         return String(value)
+    }
+
+    private func formatNumber(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 8
+        formatter.usesGroupingSeparator = true
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 }
